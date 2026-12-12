@@ -69,6 +69,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # sign the provenance attestations
+      attestations: write
 
     steps:
       - name: Checkout repository
@@ -103,6 +105,7 @@ jobs:
           npm run generate-client
 
       - name: Build and push backend image
+        id: build-backend
         uses: docker/build-push-action@v6
         with:
           context: ./backend
@@ -113,7 +116,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Signed build provenance, stored next to the image: lets `cosign verify` / `gh attestation verify`
+      # prove the image was built by this workflow.
+      - name: Attest backend build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_BACKEND }}
+          subject-digest: ${{ steps.build-backend.outputs.digest }}
+          push-to-registry: true
+
       - name: Build and push frontend image
+        id: build-frontend
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
@@ -123,3 +136,12 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_FRONTEND }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Signed build provenance, stored next to the image: lets `cosign verify` / `gh attestation verify`
+      # prove the image was built by this workflow.
+      - name: Attest frontend build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_FRONTEND }}
+          subject-digest: ${{ steps.build-frontend.outputs.digest }}
+          push-to-registry: true
